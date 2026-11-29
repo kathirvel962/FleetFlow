@@ -77,14 +77,20 @@ export default function Analytics() {
             else setLoading(true);
             setError(null);
 
-            // Fetch from dashboard & entity endpoints
-            const [dashRes, delivRes, vehicleRes, driverRes] = await Promise.allSettled([
+            // Determine appropriate dashboard stats promise by user role
+            const dashboardPromise =
                 user?.role === "ADMIN"
                     ? dashboardService.getAdminDashboard()
-                    : dashboardService.getDispatcherDashboard(),
-                deliveryService.getAllDeliveries({ limit: 100 }),
-                vehicleService.getAllVehicles({ limit: 100 }),
-                driverService.getAllDrivers({ limit: 100 }),
+                    : user?.role === "DISPATCHER"
+                    ? dashboardService.getDispatcherDashboard()
+                    : dashboardService.getDriverDashboard();
+
+            // Fetch from dashboard & entity endpoints
+            const [dashRes, delivRes, vehicleRes, driverRes] = await Promise.allSettled([
+                dashboardPromise,
+                deliveryService.getDeliveries({ limit: 100 }),
+                vehicleService.getVehicles({ limit: 100 }),
+                driverService.getDrivers({ limit: 100 }),
             ]);
 
             const dashData = dashRes.status === "fulfilled" ? dashRes.value.data?.data || dashRes.value.data || {} : {};
@@ -108,6 +114,7 @@ export default function Analytics() {
             const priorityCounts = {
                 URGENT: 0,
                 HIGH: 0,
+                MEDIUM: 0,
                 NORMAL: 0,
                 LOW: 0,
             };
@@ -116,7 +123,12 @@ export default function Analytics() {
                 const s = d.status?.toUpperCase();
                 if (statusCounts[s] !== undefined) statusCounts[s]++;
                 const p = d.priority?.toUpperCase();
-                if (priorityCounts[p] !== undefined) priorityCounts[p]++;
+                if (p === "MEDIUM") {
+                    priorityCounts.MEDIUM++;
+                    priorityCounts.NORMAL++;
+                } else if (priorityCounts[p] !== undefined) {
+                    priorityCounts[p]++;
+                }
             });
 
             const totalDeliv = delivList.length || dashData.totalDeliveries || 0;
@@ -486,10 +498,10 @@ export default function Analytics() {
                     />
                     <div className="mt-5 space-y-3">
                         {[
-                            { label: "Urgent", count: stats.priorityBreakdown.URGENT, badge: "bg-rose-100 text-rose-800 border-rose-200" },
-                            { label: "High", count: stats.priorityBreakdown.HIGH, badge: "bg-amber-100 text-amber-800 border-amber-200" },
-                            { label: "Normal", count: stats.priorityBreakdown.NORMAL, badge: "bg-blue-100 text-blue-800 border-blue-200" },
-                            { label: "Low", count: stats.priorityBreakdown.LOW, badge: "bg-slate-100 text-slate-800 border-slate-200" },
+                            { label: "Urgent", count: stats.priorityBreakdown.URGENT || 0, badge: "bg-rose-100 text-rose-800 border-rose-200" },
+                            { label: "High", count: stats.priorityBreakdown.HIGH || 0, badge: "bg-amber-100 text-amber-800 border-amber-200" },
+                            { label: "Medium", count: stats.priorityBreakdown.MEDIUM || stats.priorityBreakdown.NORMAL || 0, badge: "bg-blue-100 text-blue-800 border-blue-200" },
+                            { label: "Low", count: stats.priorityBreakdown.LOW || 0, badge: "bg-slate-100 text-slate-800 border-slate-200" },
                         ].map((p, idx) => (
                             <div key={idx} className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-100">
                                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${p.badge}`}>
