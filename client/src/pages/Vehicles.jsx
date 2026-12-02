@@ -3,6 +3,7 @@ import { PlusCircle, Edit2, Trash2 } from "lucide-react";
 import { vehicleService } from "../services/vehicleService";
 import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader, Card, Table, Pagination, SearchInput, Button,
     Modal, Select, Input, ConfirmDialog, ErrorState, EmptyState, SkeletonTable,
@@ -13,6 +14,7 @@ const FUEL_TYPES = ["DIESEL", "PETROL", "ELECTRIC", "HYBRID", "CNG", "OTHER"];
 const VEHICLE_STATUSES = ["AVAILABLE", "ASSIGNED", "IN_TRANSIT", "MAINTENANCE", "INACTIVE"];
 
 function VehicleForm({ initial, onSubmit, onClose, loading }) {
+    const toast = useToast();
     const [form, setForm] = useState({
         vehicleNumber: initial?.vehicleNumber || "",
         registrationNumber: initial?.registrationNumber || "",
@@ -30,11 +32,32 @@ function VehicleForm({ initial, onSubmit, onClose, loading }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        onSubmit(form);
+        if (!form.vehicleNumber.trim()) {
+            toast.warning("Vehicle number is required.");
+            return;
+        }
+        if (!form.registrationNumber.trim()) {
+            toast.warning("Registration number is required.");
+            return;
+        }
+        const currentYear = new Date().getFullYear() + 1;
+        if (!form.year || form.year < 1990 || form.year > currentYear) {
+            toast.warning(`Vehicle year must be between 1990 and ${currentYear}.`);
+            return;
+        }
+        if (!form.capacity || Number(form.capacity) < 1) {
+            toast.warning("Vehicle capacity must be at least 1 kg.");
+            return;
+        }
+        onSubmit({
+            ...form,
+            vehicleNumber: form.vehicleNumber.trim().toUpperCase(),
+            registrationNumber: form.registrationNumber.trim().toUpperCase(),
+        });
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div className="grid grid-cols-2 gap-3">
                 <Input label="Vehicle Number *" value={form.vehicleNumber} onChange={e => set("vehicleNumber", e.target.value)} required placeholder="VH-001" />
                 <Input label="Registration Number *" value={form.registrationNumber} onChange={e => set("registrationNumber", e.target.value)} required placeholder="MH-12-AB-1234" />
@@ -117,11 +140,13 @@ function Vehicles() {
             setVehicles(res.data.data);
             setPagination(res.data.pagination);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load vehicles");
+            const message = getApiErrorMessage(err, "Failed to load vehicles.");
+            setError(message);
+            toast.apiError(err, "Failed to load vehicles.", "vehicles-load-error");
         } finally {
             setLoading(false);
         }
-    }, [page, search, typeFilter, statusFilter]);
+    }, [page, search, typeFilter, statusFilter, toast]);
 
     useEffect(() => {
         const t = setTimeout(fetchVehicles, search ? 400 : 0);
@@ -132,11 +157,11 @@ function Vehicles() {
         setSubmitting(true);
         try {
             await vehicleService.createVehicle(data);
-            toast.success("Vehicle added successfully");
+            toast.success(`Vehicle "${data.vehicleNumber}" added to fleet.`);
             setModal({ open: false });
             fetchVehicles();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to add vehicle");
+            toast.apiError(err, "Failed to add vehicle.");
         } finally {
             setSubmitting(false);
         }
@@ -146,11 +171,11 @@ function Vehicles() {
         setSubmitting(true);
         try {
             await vehicleService.updateVehicle(modal.vehicle._id, data);
-            toast.success("Vehicle updated");
+            toast.success(`Vehicle "${data.vehicleNumber}" updated successfully.`);
             setModal({ open: false });
             fetchVehicles();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update vehicle");
+            toast.apiError(err, "Failed to update vehicle.");
         } finally {
             setSubmitting(false);
         }
@@ -158,12 +183,13 @@ function Vehicles() {
 
     const handleDelete = async () => {
         try {
+            const deletedNumber = confirm.vehicle?.vehicleNumber || "Vehicle";
             await vehicleService.deleteVehicle(confirm.vehicle._id);
-            toast.success("Vehicle deleted");
+            toast.success(`Vehicle "${deletedNumber}" removed from fleet.`);
             setConfirm({ open: false });
             fetchVehicles();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to delete vehicle");
+            toast.apiError(err, "Failed to delete vehicle.");
         }
     };
 

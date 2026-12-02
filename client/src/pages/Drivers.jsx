@@ -5,6 +5,7 @@ import { userService } from "../services/userService";
 import { vehicleService } from "../services/vehicleService";
 import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader, Card, Table, StatusBadge, Pagination, SearchInput, Button,
     Modal, Select, Input, ErrorState, EmptyState, SkeletonTable, formatDate,
@@ -13,6 +14,7 @@ import {
 const AVAILABILITY_STATUSES = ["AVAILABLE", "ON_TRIP", "OFF_DUTY", "SUSPENDED"];
 
 function DriverForm({ initial, onSubmit, onClose, loading, driverUsers = [], vehicles = [] }) {
+    const toast = useToast();
     const [userMode, setUserMode] = useState(driverUsers && driverUsers.length > 0 && !initial ? "existing" : "new");
     const [form, setForm] = useState({
         userId: initial?.user?._id || initial?.user || "",
@@ -34,13 +36,38 @@ function DriverForm({ initial, onSubmit, onClose, loading, driverUsers = [], veh
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (!initial) {
+            if (userMode === "existing" && driverUsers?.length > 0) {
+                if (!form.userId) {
+                    toast.warning("Please select an existing driver user account.");
+                    return;
+                }
+            } else {
+                if (!form.name.trim()) {
+                    toast.warning("Driver name is required.");
+                    return;
+                }
+                if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+                    toast.warning("A valid driver email address is required.");
+                    return;
+                }
+                if (form.password && form.password.length < 6) {
+                    toast.warning("Password must be at least 6 characters long.");
+                    return;
+                }
+            }
+        }
+        if (!form.licenseNumber.trim()) {
+            toast.warning("Driver license number is required.");
+            return;
+        }
         const payload = {
             userId: (!initial && userMode === "existing") ? form.userId : (initial ? (form.userId || initial.user?._id) : undefined),
-            name: (!initial && userMode === "new") ? form.name : undefined,
-            email: (!initial && userMode === "new") ? form.email : undefined,
+            name: (!initial && userMode === "new") ? form.name.trim() : undefined,
+            email: (!initial && userMode === "new") ? form.email.trim() : undefined,
             password: (!initial && userMode === "new" && form.password) ? form.password : undefined,
             phone: form.phone,
-            licenseNumber: form.licenseNumber,
+            licenseNumber: form.licenseNumber.trim(),
             licenseExpiry: form.licenseExpiry || undefined,
             address: form.address,
             availabilityStatus: form.availabilityStatus,
@@ -55,7 +82,7 @@ function DriverForm({ initial, onSubmit, onClose, loading, driverUsers = [], veh
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {initial ? (
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                     <p className="text-xs text-slate-500">Linked User Account</p>
@@ -187,24 +214,29 @@ function Drivers() {
             setDrivers(res.data.data);
             setPagination(res.data.pagination);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load drivers");
+            const message = getApiErrorMessage(err, "Failed to load drivers.");
+            setError(message);
+            toast.apiError(err, "Failed to load drivers.", "drivers-load-error");
         } finally {
             setLoading(false);
         }
-    }, [page, search, statusFilter]);
+    }, [page, search, statusFilter, toast]);
 
     const fetchFormData = useCallback(async () => {
         try {
-            const [usersRes, vehiclesRes] = await Promise.all([
-                userService.getUsers({ role: "DRIVER", limit: 100 }),
+            const requests = [
                 vehicleService.getVehicles({ status: "AVAILABLE", limit: 100 }),
-            ]);
-            setDriverUsers(usersRes.data.data);
-            setVehicles(vehiclesRes.data.data);
+                hasRole("ADMIN")
+                    ? userService.getUsers({ role: "DRIVER", limit: 100 })
+                    : Promise.resolve({ data: { data: [] } }),
+            ];
+            const [vehiclesRes, usersRes] = await Promise.all(requests);
+            setDriverUsers(usersRes.data.data || []);
+            setVehicles(vehiclesRes.data.data || []);
         } catch {
-            // Non-critical
+            // Non-critical background dropdown preload
         }
-    }, []);
+    }, [hasRole]);
 
     useEffect(() => {
         const t = setTimeout(fetchDrivers, search ? 400 : 0);
@@ -217,11 +249,12 @@ function Drivers() {
         setSubmitting(true);
         try {
             await driverService.createDriver(data);
-            toast.success("Driver profile created");
+            toast.success("Driver profile created successfully.");
             setModal({ open: false });
             fetchDrivers();
+            fetchFormData();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to create driver");
+            toast.apiError(err, "Failed to create driver profile.");
         } finally {
             setSubmitting(false);
         }
@@ -230,12 +263,17 @@ function Drivers() {
     const handleUpdate = async (data) => {
         setSubmitting(true);
         try {
+            const prevStatus = modal.driver?.availabilityStatus;
             await driverService.updateDriver(modal.driver._id, data);
-            toast.success("Driver updated");
+            if (prevStatus && data.availabilityStatus && prevStatus !== data.availabilityStatus) {
+                toast.success(`Driver status updated to ${data.availabilityStatus.replace(/_/g, " ")}.`);
+            } else {
+                toast.success("Driver profile updated successfully.");
+            }
             setModal({ open: false });
             fetchDrivers();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update driver");
+            toast.apiError(err, "Failed to update driver profile.");
         } finally {
             setSubmitting(false);
         }

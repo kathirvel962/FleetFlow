@@ -124,7 +124,30 @@ body {
   border-radius: 6px;
 }
 
-/* Toast notifications */
-.toast-enter {
-  animation: fadeIn 0.3s ease-out;
+/* Toast notifications (React Toastify FleetFlow theme overrides) */
+.Toastify__toast-container {
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  z-index: 9999;
+}
+
+.Toastify__toast {
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  font-size: 0.875rem;
+  color: #1e293b;
+  padding: 0.875rem 1rem;
+}
+
+@media only screen and (max-width: 480px) {
+  .Toastify__toast-container--top-right {
+    top: 0.75rem;
+    right: 0.75rem;
+    left: 0.75rem;
+    width: auto;
+  }
+
+  .Toastify__toast {
+    margin-bottom: 0.5rem;
+  }
 }

@@ -5,12 +5,14 @@ import { driverService } from "../services/driverService";
 import { vehicleService } from "../services/vehicleService";
 import { deliveryService } from "../services/deliveryService";
 import { useToast } from "../context/ToastContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader, Card, CardHeader, Table, StatusBadge, Pagination, Select,
     Button, ErrorState, EmptyState, SkeletonTable, formatDate, formatDateTime,
 } from "../components/common/index";
 
 function AssignForm({ onSubmit, loading }) {
+    const toast = useToast();
     const [drivers, setDrivers] = useState([]);
     const [vehicles, setVehicles] = useState([]);
     const [deliveries, setDeliveries] = useState([]);
@@ -29,19 +31,23 @@ function AssignForm({ onSubmit, loading }) {
                 setDrivers(dRes.data.data);
                 setVehicles(vRes.data.data);
                 setDeliveries(delRes.data.data);
-            } catch {
-                // Non-critical
+            } catch (err) {
+                toast.apiError(err, "Failed to load available drivers, vehicles, or deliveries.", "dispatch-options-error");
             } finally {
                 setFetching(false);
             }
         };
         fetchOptions();
-    }, []);
+    }, [toast]);
 
     const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (!form.deliveryId || !form.driverId || !form.vehicleId) {
+            toast.warning("Please select a delivery, an available driver, and an available vehicle.");
+            return;
+        }
         onSubmit(form);
     };
 
@@ -149,11 +155,13 @@ function Dispatch() {
             setActiveDispatches(res.data.data);
             setActivePagination(res.data.pagination);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load active dispatches");
+            const message = getApiErrorMessage(err, "Failed to load active dispatches.");
+            setError(message);
+            toast.apiError(err, "Failed to load active dispatches.", "dispatch-active-error");
         } finally {
             setLoading(false);
         }
-    }, [activePage]);
+    }, [activePage, toast]);
 
     const fetchHistory = useCallback(async () => {
         setLoading(true);
@@ -163,11 +171,13 @@ function Dispatch() {
             setHistory(res.data.data);
             setHistoryPagination(res.data.pagination);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load dispatch history");
+            const message = getApiErrorMessage(err, "Failed to load dispatch history.");
+            setError(message);
+            toast.apiError(err, "Failed to load dispatch history.", "dispatch-history-error");
         } finally {
             setLoading(false);
         }
-    }, [historyPage]);
+    }, [historyPage, toast]);
 
     useEffect(() => {
         if (activeTab === "active") fetchActive();
@@ -177,11 +187,11 @@ function Dispatch() {
     const handleAssign = async (data) => {
         setSubmitting(true);
         try {
-            await dispatchService.assign(data);
-            toast.success("Delivery dispatched successfully!");
+            const res = await dispatchService.assign(data);
+            toast.success(res.data?.message || "Driver and vehicle assigned. Delivery dispatched!");
             setActiveTab("active");
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to dispatch delivery");
+            toast.apiError(err, "Failed to dispatch delivery.");
         } finally {
             setSubmitting(false);
         }

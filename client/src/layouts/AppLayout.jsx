@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 import {
     LayoutDashboard,
     Users,
@@ -81,6 +82,7 @@ const navItems = [
 
 function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }) {
     const { user, logout } = useAuth();
+    const toast = useToast();
     const navigate = useNavigate();
 
     const visibleItems = navItems.filter(
@@ -89,6 +91,7 @@ function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }) {
 
     const handleLogout = () => {
         logout();
+        toast.info("You have been logged out successfully.", { toastId: "logout-success" });
         navigate("/login");
     };
 
@@ -204,6 +207,7 @@ function Sidebar({ isOpen, onClose, collapsed, onToggleCollapse }) {
 
 function Topbar({ onMenuClick, onCollapseClick, collapsed }) {
     const { user, logout } = useAuth();
+    const toast = useToast();
     const navigate = useNavigate();
     const location = useLocation();
     const [profileOpen, setProfileOpen] = useState(false);
@@ -213,6 +217,7 @@ function Topbar({ onMenuClick, onCollapseClick, collapsed }) {
 
     const handleLogout = () => {
         logout();
+        toast.info("You have been logged out successfully.", { toastId: "logout-success" });
         navigate("/login");
     };
 

@@ -4,6 +4,7 @@ import { PlusCircle, Edit2, Trash2, MapPin, Package, CheckCircle } from "lucide-
 import { deliveryService } from "../services/deliveryService";
 import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader, Card, Table, StatusBadge, PriorityBadge, Pagination, SearchInput, Button,
     Modal, Select, Input, ConfirmDialog, ErrorState, EmptyState, SkeletonTable, formatDate, formatDateTime,
@@ -15,6 +16,7 @@ const DELIVERY_STATUSES = [
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"];
 
 function DeliveryForm({ initial, onSubmit, onClose, loading }) {
+    const toast = useToast();
     const [form, setForm] = useState({
         customerName: initial?.customerName || "",
         customerPhone: initial?.customerPhone || "",
@@ -33,6 +35,30 @@ function DeliveryForm({ initial, onSubmit, onClose, loading }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (!form.customerName.trim()) {
+            toast.warning("Customer name is required.");
+            return;
+        }
+        if (!form.customerPhone.trim() || form.customerPhone.trim().length < 7) {
+            toast.warning("A valid customer phone number is required.");
+            return;
+        }
+        if (form.customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.customerEmail)) {
+            toast.warning("Please enter a valid customer email address.");
+            return;
+        }
+        if (!form.pickupAddress.trim()) {
+            toast.warning("Pickup address is required.");
+            return;
+        }
+        if (!form.deliveryAddress.trim()) {
+            toast.warning("Delivery address is required.");
+            return;
+        }
+        if (form.weight !== "" && Number(form.weight) <= 0) {
+            toast.warning("Package weight must be greater than 0 kg.");
+            return;
+        }
         const payload = { ...form };
         if (payload.weight !== undefined && payload.weight !== "") {
             payload.packageWeight = Number(payload.weight);
@@ -42,7 +68,7 @@ function DeliveryForm({ initial, onSubmit, onClose, loading }) {
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Customer Info</p>
             <div className="grid grid-cols-2 gap-3">
                 <Input label="Customer Name *" value={form.customerName} onChange={e => set("customerName", e.target.value)} required placeholder="John Smith" />
@@ -252,13 +278,13 @@ function Deliveries() {
         setSubmitting(true);
         try {
             await deliveryService.updateDeliveryStatus(deliveryId, newStatus);
-            toast.success(`Delivery status updated to ${newStatus.replace(/_/g, " ")}`);
+            toast.success(`Delivery status updated to ${newStatus.replace(/_/g, " ")}.`);
             if (viewDelivery && viewDelivery._id === deliveryId) {
                 setViewDelivery(prev => prev ? { ...prev, status: newStatus } : null);
             }
             fetchDeliveries();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update delivery status");
+            toast.apiError(err, "Failed to update delivery status.");
         } finally {
             setSubmitting(false);
         }
@@ -276,11 +302,13 @@ function Deliveries() {
             setDeliveries(res.data.data);
             setPagination(res.data.pagination);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load deliveries");
+            const message = getApiErrorMessage(err, "Failed to load deliveries.");
+            setError(message);
+            toast.apiError(err, "Failed to load deliveries.", "deliveries-load-error");
         } finally {
             setLoading(false);
         }
-    }, [page, search, statusFilter, priorityFilter]);
+    }, [page, search, statusFilter, priorityFilter, toast]);
 
     useEffect(() => {
         const t = setTimeout(fetchDeliveries, search ? 400 : 0);
@@ -291,11 +319,11 @@ function Deliveries() {
         setSubmitting(true);
         try {
             await deliveryService.createDelivery(data);
-            toast.success("Delivery created");
+            toast.success("Delivery created successfully.");
             setModal({ open: false });
             fetchDeliveries();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to create delivery");
+            toast.apiError(err, "Failed to create delivery.");
         } finally {
             setSubmitting(false);
         }
@@ -304,12 +332,17 @@ function Deliveries() {
     const handleUpdate = async (data) => {
         setSubmitting(true);
         try {
+            const prevStatus = modal.delivery?.status;
             await deliveryService.updateDelivery(modal.delivery._id, data);
-            toast.success("Delivery updated");
+            if (prevStatus && data.status && prevStatus !== data.status) {
+                toast.success(`Delivery status updated to ${data.status.replace(/_/g, " ")}.`);
+            } else {
+                toast.success(`Delivery "${modal.delivery?.deliveryNumber || ""}" updated successfully.`);
+            }
             setModal({ open: false });
             fetchDeliveries();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update delivery");
+            toast.apiError(err, "Failed to update delivery.");
         } finally {
             setSubmitting(false);
         }
@@ -317,12 +350,13 @@ function Deliveries() {
 
     const handleDelete = async () => {
         try {
+            const delNum = confirm.delivery?.deliveryNumber || "Delivery";
             await deliveryService.deleteDelivery(confirm.delivery._id);
-            toast.success("Delivery deleted");
+            toast.success(`Delivery "${delNum}" deleted successfully.`);
             setConfirm({ open: false });
             fetchDeliveries();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to delete delivery");
+            toast.apiError(err, "Failed to delete delivery.");
         }
     };
 

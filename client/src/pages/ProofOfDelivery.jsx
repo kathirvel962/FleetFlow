@@ -6,6 +6,7 @@ import {
 import { deliveryService } from "../services/deliveryService";
 import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader, Card, CardHeader, Table, StatusBadge, Select, Input, Button, Modal,
     ErrorState, EmptyState, SkeletonTable, formatDate, formatDateTime,
@@ -91,7 +92,7 @@ function PodForm({ delivery, onSubmit, loading }) {
         const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
         set("photo", dataUrl);
         stopCamera();
-        toast.success("Delivery photo captured!");
+        toast.success("Delivery photo captured successfully.");
     };
 
     const handleFileChange = (e) => {
@@ -99,13 +100,19 @@ function PodForm({ delivery, onSubmit, loading }) {
         if (!file) return;
 
         if (!file.type.startsWith("image/")) {
-            toast.error("Please select an image file (JPEG, PNG, etc.)");
+            toast.warning("Please select a valid image file (JPEG, PNG, etc.).");
             return;
         }
 
         const reader = new FileReader();
+        reader.onerror = () => {
+            toast.error("Failed to read the selected image file. Please try again.");
+        };
         reader.onload = (event) => {
             const img = new window.Image();
+            img.onerror = () => {
+                toast.error("Unable to process the selected image. Please choose another file.");
+            };
             img.onload = () => {
                 const canvas = document.createElement("canvas");
                 const maxDim = 1200;
@@ -128,7 +135,7 @@ function PodForm({ delivery, onSubmit, loading }) {
                 ctx.drawImage(img, 0, 0, width, height);
                 const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
                 set("photo", compressedDataUrl);
-                toast.success("Photo attached successfully!");
+                toast.success("Delivery photo uploaded and attached.");
             };
             img.src = event.target.result;
         };
@@ -137,15 +144,22 @@ function PodForm({ delivery, onSubmit, loading }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (!form.photo) {
-            toast.error("Photo is required! Please capture or upload a photo of the delivered package.");
+        if (!form.recipientName.trim()) {
+            toast.warning("Recipient name is required to submit Proof of Delivery.");
             return;
         }
-        onSubmit(delivery._id, form);
+        if (!form.photo) {
+            toast.warning("Package photo is required! Please capture or upload a photo of the delivered package.");
+            return;
+        }
+        onSubmit(delivery._id, {
+            ...form,
+            recipientName: form.recipientName.trim(),
+        });
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm">
                 <p className="font-semibold text-blue-800">{delivery.deliveryNumber}</p>
                 <p className="text-blue-600">{delivery.customerName}</p>
@@ -342,11 +356,13 @@ function ProofOfDelivery() {
             }
             setDeliveries(combined);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load deliveries");
+            const message = getApiErrorMessage(err, "Failed to load deliveries.");
+            setError(message);
+            toast.apiError(err, "Failed to load pending deliveries.", "pod-load-error");
         } finally {
             setLoading(false);
         }
-    }, [location.state]);
+    }, [location.state, toast]);
 
     const fetchCompleted = useCallback(async () => {
         setCompletedLoading(true);
@@ -369,12 +385,12 @@ function ProofOfDelivery() {
         setSubmitting(true);
         try {
             await deliveryService.submitProofOfDelivery(deliveryId, data);
-            toast.success("Proof of delivery submitted successfully!");
+            toast.success("Proof of delivery submitted! Delivery marked as DELIVERED.");
             setSelectedDelivery(null);
             fetchDeliveries();
             fetchCompleted();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to submit proof of delivery");
+            toast.apiError(err, "Failed to submit proof of delivery.");
         } finally {
             setSubmitting(false);
         }

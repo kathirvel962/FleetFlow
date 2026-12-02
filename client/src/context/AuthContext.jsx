@@ -1,5 +1,4 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
 
 const AuthContext = createContext(null);
 
@@ -37,6 +36,16 @@ export function AuthProvider({ children }) {
         localStorage.removeItem("user");
         setToken(null);
         setUser(null);
+    }, []);
+
+    // Sync state when Axios interceptor detects session expiration (401)
+    useEffect(() => {
+        const handleSessionExpired = () => {
+            setToken(null);
+            setUser(null);
+        };
+        window.addEventListener("fleetflow:session-expired", handleSessionExpired);
+        return () => window.removeEventListener("fleetflow:session-expired", handleSessionExpired);
     }, []);
 
     const isAuthenticated = Boolean(token && user);

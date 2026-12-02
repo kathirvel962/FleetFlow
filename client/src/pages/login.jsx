@@ -2,12 +2,15 @@ import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Eye, EyeOff, Zap, Loader2, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { getApiErrorMessage } from "../utils/notify";
 import authService from "../services/authService";
 
 function Login() {
     const navigate = useNavigate();
     const location = useLocation();
     const { login } = useAuth();
+    const toast = useToast();
 
     const [formData, setFormData] = useState({ email: "", password: "" });
     const [showPassword, setShowPassword] = useState(false);
@@ -23,16 +26,20 @@ function Login() {
 
     const validate = () => {
         if (!formData.email.trim()) return "Email is required";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) return "Enter a valid email";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) return "Enter a valid email address";
         if (!formData.password) return "Password is required";
-        if (formData.password.length < 4) return "Password is too short";
+        if (formData.password.length < 4) return "Password must be at least 4 characters";
         return null;
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         const validationError = validate();
-        if (validationError) { setError(validationError); return; }
+        if (validationError) {
+            setError(validationError);
+            toast.warning(validationError, { toastId: "login-validation" });
+            return;
+        }
 
         setError("");
         setLoading(true);
@@ -45,11 +52,12 @@ function Login() {
 
             const { token, user } = res.data;
             login(token, user);
+            toast.success(`Welcome back, ${user.name}!`, { toastId: "login-success" });
             navigate(from, { replace: true });
         } catch (err) {
-            setError(
-                err.response?.data?.message || "Login failed. Please check your credentials."
-            );
+            const message = getApiErrorMessage(err, "Invalid email or password. Please check your credentials.");
+            setError(message);
+            toast.apiError(err, "Invalid email or password. Please check your credentials.", "login-error");
         } finally {
             setLoading(false);
         }

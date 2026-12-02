@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { getApiErrorMessage } from "../utils/notify";
 import { dashboardService } from "../services/dashboardService";
 import { deliveryService } from "../services/deliveryService";
 import {
@@ -22,6 +23,7 @@ function AdminDashboard() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const navigate = useNavigate();
+    const toast = useToast();
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -30,11 +32,13 @@ function AdminDashboard() {
             const res = await dashboardService.getAdminDashboard();
             setData(res.data.data);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load dashboard");
+            const message = getApiErrorMessage(err, "Failed to load admin dashboard.");
+            setError(message);
+            toast.apiError(err, "Failed to load admin dashboard.", "admin-dashboard-error");
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [toast]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -221,6 +225,7 @@ function DispatcherDashboard() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const navigate = useNavigate();
+    const toast = useToast();
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -229,11 +234,13 @@ function DispatcherDashboard() {
             const res = await dashboardService.getDispatcherDashboard();
             setData(res.data.data);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load dashboard");
+            const message = getApiErrorMessage(err, "Failed to load dispatcher dashboard.");
+            setError(message);
+            toast.apiError(err, "Failed to load dispatcher dashboard.", "dispatcher-dashboard-error");
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [toast]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -347,11 +354,13 @@ function DriverDashboard() {
             const res = await dashboardService.getDriverDashboard();
             setData(res.data.data);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load dashboard");
+            const message = getApiErrorMessage(err, "Failed to load driver dashboard.");
+            setError(message);
+            toast.apiError(err, "Failed to load driver dashboard.", "driver-dashboard-error");
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [toast]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -359,10 +368,10 @@ function DriverDashboard() {
         setUpdatingStatus(true);
         try {
             await deliveryService.updateDeliveryStatus(deliveryId, newStatus);
-            toast.success(`Delivery status updated to ${newStatus.replace(/_/g, " ")}`);
+            toast.success(`Delivery status updated to ${newStatus.replace(/_/g, " ")}.`);
             await fetchData();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update delivery status");
+            toast.apiError(err, "Failed to update delivery status.");
         } finally {
             setUpdatingStatus(false);
         }

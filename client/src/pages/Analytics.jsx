@@ -22,6 +22,7 @@ import { vehicleService } from "../services/vehicleService";
 import { driverService } from "../services/driverService";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader,
     Button,
@@ -33,7 +34,7 @@ import {
 
 export default function Analytics() {
     const { user } = useAuth();
-    const { addToast } = useToast();
+    const toast = useToast();
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -92,6 +93,17 @@ export default function Analytics() {
                 vehicleService.getVehicles({ limit: 100 }),
                 driverService.getDrivers({ limit: 100 }),
             ]);
+
+            const allRejected = [dashRes, delivRes, vehicleRes, driverRes].every(
+                (r) => r.status === "rejected"
+            );
+            if (allRejected) {
+                const firstErr = dashRes.reason || delivRes.reason || vehicleRes.reason || driverRes.reason;
+                const message = getApiErrorMessage(firstErr, "Failed to load operations analytics. Please retry.");
+                setError(message);
+                toast.apiError(firstErr, "Failed to load operations analytics.", "analytics-load-error");
+                return;
+            }
 
             const dashData = dashRes.status === "fulfilled" ? dashRes.value.data?.data || dashRes.value.data || {} : {};
             const deliveries = delivRes.status === "fulfilled" ? delivRes.value.data?.data || delivRes.value.data || [] : [];
@@ -173,45 +185,51 @@ export default function Analytics() {
             });
         } catch (err) {
             console.error("Failed to load analytics:", err);
-            setError("Failed to load operations analytics. Please retry.");
+            const message = getApiErrorMessage(err, "Failed to load operations analytics. Please retry.");
+            setError(message);
+            toast.apiError(err, "Failed to load operations analytics.", "analytics-load-error");
         } finally {
             setLoading(false);
             setRefreshing(false);
         }
-    }, [user?.role]);
+    }, [user?.role, toast]);
 
     useEffect(() => {
         fetchAnalyticsData();
     }, [fetchAnalyticsData]);
 
     const handleExportReport = () => {
-        const reportData = [
-            ["Metric", "Value"],
-            ["Total Deliveries", stats.totalDeliveries],
-            ["Completed Deliveries", stats.completedDeliveries],
-            ["Completion Rate", `${stats.completionRate}%`],
-            ["In Transit", stats.inTransitDeliveries],
-            ["Pending Deliveries", stats.pendingDeliveries],
-            ["Failed Deliveries", stats.failedDeliveries],
-            ["Total Fleet Vehicles", stats.totalVehicles],
-            ["Active Vehicles", stats.activeVehicles],
-            ["Fleet Utilization", `${stats.fleetUtilization}%`],
-            ["Total Drivers", stats.totalDrivers],
-            ["Active Drivers", stats.activeDrivers],
-        ];
+        try {
+            const reportData = [
+                ["Metric", "Value"],
+                ["Total Deliveries", stats.totalDeliveries],
+                ["Completed Deliveries", stats.completedDeliveries],
+                ["Completion Rate", `${stats.completionRate}%`],
+                ["In Transit", stats.inTransitDeliveries],
+                ["Pending Deliveries", stats.pendingDeliveries],
+                ["Failed Deliveries", stats.failedDeliveries],
+                ["Total Fleet Vehicles", stats.totalVehicles],
+                ["Active Vehicles", stats.activeVehicles],
+                ["Fleet Utilization", `${stats.fleetUtilization}%`],
+                ["Total Drivers", stats.totalDrivers],
+                ["Active Drivers", stats.activeDrivers],
+            ];
 
-        const csvContent =
-            "data:text/csv;charset=utf-8," +
-            reportData.map((e) => e.join(",")).join("\n");
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `FleetFlow_Analytics_${new Date().toISOString().slice(0, 10)}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+            const csvContent =
+                "data:text/csv;charset=utf-8," +
+                reportData.map((e) => e.join(",")).join("\n");
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `FleetFlow_Analytics_${new Date().toISOString().slice(0, 10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
 
-        addToast("Analytics summary report downloaded successfully", "success");
+            toast.success("Analytics summary report exported successfully.");
+        } catch {
+            toast.error("Failed to generate analytics report. Please try again.");
+        }
     };
 
     if (loading) {

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { UserPlus, Edit2, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
 import { userService } from "../services/userService";
 import { useToast } from "../context/ToastContext";
+import { getApiErrorMessage } from "../utils/notify";
 import {
     PageHeader, Card, Table, StatusBadge, Pagination, SearchInput, Button,
     Modal, Select, Input, ConfirmDialog, ErrorState, EmptyState, SkeletonTable, formatDate,
@@ -10,6 +11,7 @@ import {
 const ROLES = ["ADMIN", "DISPATCHER", "DRIVER"];
 
 function UserForm({ initial, onSubmit, onClose, loading }) {
+    const toast = useToast();
     const [form, setForm] = useState({
         name: initial?.name || "",
         email: initial?.email || "",
@@ -23,13 +25,29 @@ function UserForm({ initial, onSubmit, onClose, loading }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        const payload = { ...form };
+        if (!form.name.trim()) {
+            toast.warning("Full name is required.");
+            return;
+        }
+        if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+            toast.warning("Please enter a valid email address.");
+            return;
+        }
+        if (!initial && (!form.password || form.password.length < 6)) {
+            toast.warning("Password must be at least 6 characters long.");
+            return;
+        }
+        if (initial && form.password && form.password.length < 6) {
+            toast.warning("New password must be at least 6 characters long.");
+            return;
+        }
+        const payload = { ...form, name: form.name.trim(), email: form.email.trim().toLowerCase() };
         if (!payload.password) delete payload.password; // Don't send empty password on update
         onSubmit(payload);
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <Input label="Full Name *" value={form.name} onChange={e => set("name", e.target.value)} required placeholder="John Smith" />
             <Input label="Email *" type="email" value={form.email} onChange={e => set("email", e.target.value)} required placeholder="john@example.com" />
             <Input
@@ -98,11 +116,13 @@ function Users() {
             setUsers(res.data.data);
             setPagination(res.data.pagination);
         } catch (err) {
-            setError(err.response?.data?.message || "Failed to load users");
+            const message = getApiErrorMessage(err, "Failed to load users.");
+            setError(message);
+            toast.apiError(err, "Failed to load users.", "users-load-error");
         } finally {
             setLoading(false);
         }
-    }, [page, search, roleFilter, activeFilter]);
+    }, [page, search, roleFilter, activeFilter, toast]);
 
     useEffect(() => {
         const t = setTimeout(fetchUsers, search ? 400 : 0);
@@ -113,11 +133,11 @@ function Users() {
         setSubmitting(true);
         try {
             await userService.createUser(data);
-            toast.success("User created successfully");
+            toast.success(`User "${data.name}" created successfully.`);
             setModal({ open: false });
             fetchUsers();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to create user");
+            toast.apiError(err, "Failed to create user.");
         } finally {
             setSubmitting(false);
         }
@@ -127,11 +147,11 @@ function Users() {
         setSubmitting(true);
         try {
             await userService.updateUser(modal.user._id, data);
-            toast.success("User updated successfully");
+            toast.success(`User "${data.name}" updated successfully.`);
             setModal({ open: false });
             fetchUsers();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update user");
+            toast.apiError(err, "Failed to update user.");
         } finally {
             setSubmitting(false);
         }
@@ -139,22 +159,23 @@ function Users() {
 
     const handleDelete = async () => {
         try {
+            const name = confirm.user?.name || "User";
             await userService.deleteUser(confirm.user._id);
-            toast.success("User deleted");
+            toast.success(`User "${name}" deleted successfully.`);
             setConfirm({ open: false });
             fetchUsers();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to delete user");
+            toast.apiError(err, "Failed to delete user.");
         }
     };
 
     const handleToggleStatus = async (user) => {
         try {
             await userService.updateUserStatus(user._id, !user.isActive);
-            toast.success(`User ${!user.isActive ? "activated" : "deactivated"}`);
+            toast.success(`User "${user.name}" ${!user.isActive ? "activated" : "deactivated"}.`);
             fetchUsers();
         } catch (err) {
-            toast.error(err.response?.data?.message || "Failed to update status");
+            toast.apiError(err, "Failed to update user status.");
         }
     };
 

@@ -25,7 +25,7 @@ import {
 
 export default function Settings() {
     const { user } = useAuth();
-    const { addToast } = useToast();
+    const toast = useToast();
 
     const [activeTab, setActiveTab] = useState("profile");
 
@@ -72,22 +72,22 @@ export default function Settings() {
         setSavingProfile(true);
         setTimeout(() => {
             setSavingProfile(false);
-            addToast("Profile details updated successfully", "success");
+            toast.success("Profile details updated successfully.");
         }, 600);
     };
 
     const handlePasswordSubmit = (e) => {
         e.preventDefault();
         if (!passwordData.currentPassword) {
-            addToast("Please enter your current password", "error");
+            toast.warning("Please enter your current password.");
             return;
         }
         if (passwordData.newPassword.length < 6) {
-            addToast("New password must be at least 6 characters long", "error");
+            toast.warning("New password must be at least 6 characters long.");
             return;
         }
         if (passwordData.newPassword !== passwordData.confirmPassword) {
-            addToast("New password and confirmation do not match", "error");
+            toast.warning("New password and confirmation do not match.");
             return;
         }
 
@@ -95,7 +95,7 @@ export default function Settings() {
         setTimeout(() => {
             setSavingPassword(false);
             setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" });
-            addToast("Password changed successfully", "success");
+            toast.success("Password changed successfully.");
         }, 700);
     };
 
@@ -104,14 +104,14 @@ export default function Settings() {
         setSavingFleet(true);
         setTimeout(() => {
             setSavingFleet(false);
-            addToast("Fleet operations settings saved", "success");
+            toast.success("Fleet operations settings saved.");
         }, 500);
     };
 
     const handleNotificationToggle = (key) => {
         setNotifications((prev) => {
             const updated = { ...prev, [key]: !prev[key] };
-            addToast(`Notification preference updated`, "info");
+            toast.info("Notification preference updated.");
             return updated;
         });
     };
@@ -119,7 +119,7 @@ export default function Settings() {
     const handleClearCache = () => {
         if (window.confirm("Are you sure you want to clear cached session preferences?")) {
             sessionStorage.clear();
-            addToast("Local session cache cleared", "success");
+            toast.success("Local session cache cleared.");
         }
     };
 

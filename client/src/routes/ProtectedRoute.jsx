@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
 
 // Shows a spinner while auth state is being restored
 function LoadingSpinner() {
@@ -11,6 +13,18 @@ function LoadingSpinner() {
             </div>
         </div>
     );
+}
+
+function UnauthorizedRedirect() {
+    const toast = useToast();
+
+    useEffect(() => {
+        toast.warning("Access denied. You do not have permission to view that page.", {
+            toastId: "unauthorized-route",
+        });
+    }, [toast]);
+
+    return <Navigate to="/dashboard" replace />;
 }
 
 /**
@@ -28,7 +42,7 @@ export function ProtectedRoute({ children, roles }) {
     }
 
     if (roles && roles.length > 0 && !roles.includes(user?.role)) {
-        return <Navigate to="/dashboard" replace />;
+        return <UnauthorizedRedirect />;
     }
 
     return children;
