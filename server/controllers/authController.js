@@ -4,8 +4,7 @@ const User = require("../models/User");
 
 const registerUser = async (req, res) => {
     try {
-        const { name, email, password, role } = req.body;
-
+        const { name, email, password } = req.body;
         if (!name || !email || !password) {
             return res.status(400).json({
                 message: "Name, email and password are required"
@@ -26,7 +25,7 @@ const registerUser = async (req, res) => {
             name,
             email,
             password: hashedPassword,
-            role: role || "DRIVER"
+            role: "DRIVER"
         });
 
         res.status(201).json({

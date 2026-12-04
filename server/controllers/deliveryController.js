@@ -26,8 +26,9 @@ const getDeliveries = async (req, res, next) => {
 
         const result = await paginateQuery(Delivery, req.query, {
             baseFilter,
-            allowedFilters: ["status", "priority", "assignedDriver", "assignedVehicle"],
-            searchFields: ["deliveryNumber", "customerName", "customerPhone", "pickupAddress", "deliveryAddress"],
+            allowedFilters: req.user.role === "DRIVER"
+                ? ["status", "priority", "assignedVehicle"]
+                : ["status", "priority", "assignedDriver", "assignedVehicle"], searchFields: ["deliveryNumber", "customerName", "customerPhone", "pickupAddress", "deliveryAddress"],
             populate: [
                 { path: "assignedDriver", select: "name email phone role" },
                 { path: "assignedVehicle", select: "vehicleNumber registrationNumber type make model status" },
